@@ -1,0 +1,71 @@
+name: Build Grok IPA
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      icon_url:
+        description: "可选：自定义图标/头像直链（留空则自动获取官方 Grok 图标）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate App Icon & Launch Assets
+        env:
+          GROK_ICON_URL: ${{ inputs.icon_url }}
+        run: python3 scripts/make_icon.py
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned App
+        run: |
+          xcodebuild -project GrokWrapper.xcodeproj \
+                     -scheme Grok \
+                     -configuration Release \
+                     -sdk iphoneos \
+                     -derivedDataPath build \
+                     CODE_SIGNING_ALLOWED=NO \
+                     CODE_SIGNING_REQUIRED=NO \
+                     build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build -name "*.app" -type d | head -n 1)
+          echo "App: $APP_PATH"
+          cp -R "$APP_PATH" Payload/
+          zip -qry Grok-unsigned.ipa Payload
+          ls -lh Grok-unsigned.ipa
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grok-unsigned
+          path: Grok-unsigned.ipa
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
+          name: Grok for Legacy iOS v1.0.0
+          files: Grok-unsigned.ipa
+          body: |
+            Full-screen Grok client for iOS 15/16. Download the IPA, sign it with your own certificate, and install. First launch takes a little while.
+
+            为 iOS 15/16 打造的 Grok 全屏客户端。下载 IPA，用自己的证书签名安装。首次启动需要稍等一会儿。
