@@ -117,6 +117,39 @@ private let kDarkPrePaintScript = """
 })();
 """
 
+// grok.com shows a smart-app banner ("View in the Grok app") that makes no
+// sense inside this wrapper. Hide the banner bar whenever it appears.
+private let kHideAppBannerScript = #"""
+(function(){
+  var markers = ['在 Grok 应用程序中查看', 'View in the Grok app', '打开 Grok', 'Open Grok'];
+  function hide(){
+    var nodes = document.querySelectorAll('div,section,header');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var text = el.textContent || '';
+      var hit = markers.some(function(m){ return text.indexOf(m) !== -1; });
+      if (!hit) continue;
+      var r = el.getBoundingClientRect();
+      if (r.top < 160 && r.height >= 30 && r.height <= 140 && r.width > window.innerWidth * 0.6) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    }
+  }
+  function start(){
+    hide();
+    if (document.body) {
+      new MutationObserver(hide).observe(document.body, {childList:true, subtree:true});
+    }
+    [300, 1000, 2500].forEach(function(t){ setTimeout(hide, t); });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, {once:true});
+  } else {
+    start();
+  }
+})();
+"""#
+
 final class AppState: ObservableObject {
     @Published var isDark: Bool = UITraitCollection.current.userInterfaceStyle == .dark
     @Published var backgroundColor: UIColor = .systemBackground
@@ -162,6 +195,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         userContent.addUserScript(WKUserScript(source: kDarkPrePaintScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         userContent.addUserScript(WKUserScript(source: kThemeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         userContent.addUserScript(WKUserScript(source: kFirstPaintScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        userContent.addUserScript(WKUserScript(source: kHideAppBannerScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController = userContent
         let webView = WKWebView(frame: UIScreen.main.bounds, configuration: config)
         webView.customUserAgent = kSafariUA
